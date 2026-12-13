@@ -1,0 +1,1200 @@
+
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ARENA SHOOTER 2.0</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;overflow:hidden;background:#202820;font-family:Arial;color:white}
+canvas{display:block}
+#menu{
+ position:fixed;inset:0;background:#080d0ddd;
+ display:flex;flex-direction:column;align-items:center;
+ justify-content:center;z-index:10;text-align:center;gap:12px
+}
+h1{font-size:48px;color:#ff4545;text-shadow:4px 4px #300;margin:0}
+button{
+ padding:15px 55px;background:#d93636;color:white;
+ border:3px solid #862020;font-size:22px;cursor:pointer
+}
+#hud{
+ position:fixed;top:12px;left:12px;
+ text-shadow:2px 2px black;pointer-events:none;
+ font-size:16px;line-height:1.6
+}
+#weapon{
+ position:fixed;bottom:95px;left:50%;
+ transform:translateX(-50%);
+ font-size:20px;text-shadow:2px 2px black;
+ pointer-events:none;text-align:center
+}
+#hotbar{
+ position:fixed;bottom:20px;left:50%;
+ transform:translateX(-50%);display:flex;gap:4px;
+ pointer-events:none
+}
+.slot{
+ width:53px;height:53px;background:#252c2ddd;
+ border:3px solid #777;display:flex;
+ flex-direction:column;justify-content:center;
+ align-items:center;font-size:22px
+}
+.slot small{font-size:10px}
+.selected{border:3px solid white;background:#59635b}
+#message{
+ position:fixed;top:100px;left:50%;
+ transform:translateX(-50%);
+ color:#ffe16b;font-size:25px;
+ text-shadow:2px 2px black;pointer-events:none
+}
+#cross{
+ position:fixed;top:50%;left:50%;
+ transform:translate(-50%,-50%);
+ pointer-events:none;font-size:23px
+}
+#map{
+ position:fixed;right:15px;top:15px;
+ width:150px;height:110px;
+ border:2px solid white;background:#1119;
+ pointer-events:none
+}
+#boss{
+ position:fixed;top:15px;left:50%;
+ transform:translateX(-50%);
+ width:220px;text-align:center;
+ text-shadow:2px 2px black;pointer-events:none
+}
+#bossbar{height:10px;background:#333;border:1px solid white}
+#bossfill{height:100%;width:100%;background:#e33}
+#shop{
+ position:fixed;z-index:20;left:50%;top:50%;transform:translate(-50%,-50%);
+ width:min(560px,94vw);max-height:82vh;overflow:auto;
+ display:none;background:#101914f5;border:3px solid #d5a43c;
+ padding:18px;box-shadow:0 0 30px #000;text-align:center
+}
+#shop h2{margin:0 0 8px;color:#ffd45c}
+.shopGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.shopItem{background:#26352b;border:1px solid #718273;padding:10px;text-align:left}
+.shopItem button{width:100%;padding:8px;margin-top:6px;font-size:14px}
+#shopClose{margin-top:12px;padding:9px 25px;font-size:16px}
+#shopHint{font-size:13px;color:#ddd}
+#codeArea{margin-top:16px;padding:12px;background:#18251d;border:1px solid #d5a43c}
+#codeArea input{width:min(220px,55%);padding:10px;background:#080e0a;color:white;border:1px solid #8b9b8d;font-size:17px}
+#codeArea button{padding:10px 16px;font-size:15px}
+#codeFeedback{min-height:20px;color:#ffe16b;font-size:13px}
+#progress{position:fixed;left:12px;bottom:95px;text-shadow:2px 2px #000;font-size:13px;pointer-events:none}
+#eventBanner{position:fixed;top:145px;left:50%;transform:translateX(-50%);color:#6fffe9;text-shadow:2px 2px #000;font-weight:bold;pointer-events:none;text-align:center}
+
+</style>
+<script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+</head>
+<body>
+
+<div id="menu">
+<h1>ARENA SHOOTER 2.0</h1>
+<p>Uma nova batalha começa!</p>
+<button id="start">JOGAR</button>
+<p>
+WASD: Movimentar<br>
+Mouse: Mirar<br>
+Clique: Atirar<br>
+R: Recarregar<br>
+1-5: Trocar arma
+</p>
+</div>
+
+<div id="hud">
+❤️ VIDA: <span id="hp">100</span><br>
+🔫 MUNIÇÃO: <span id="ammo">12</span><br>
+📦 RESERVA: <span id="reserve">60</span><br>
+💀 ABATES: <span id="kills">0</span><br>
+🌊 ONDA: <span id="wave">1</span><br>
+💰 DINHEIRO: $<span id="money">0</span>
+</div>
+
+<div id="weapon">PISTOLA</div>
+<div id="progress">NÍVEL 1 · XP 0/100<br>MISSÃO: 0/10 abates<br>SHIFT: DASH · G: GRANADA</div>
+<div id="eventBanner"></div>
+<div id="message"></div>
+<div id="cross">+</div>
+
+<div id="boss" style="display:none">
+CHEFE
+<div id="bossbar"><div id="bossfill"></div></div>
+</div>
+
+<canvas id="map" width="150" height="110"></canvas>
+<canvas id="game"></canvas>
+
+<div id="shop">
+ <h2>LOJA DA ARENA</h2>
+ <p>Dinheiro: $<span id="shopMoney">0</span> — Aperte B para abrir/fechar</p>
+ <h3>Armas</h3>
+ <div id="weaponShop" class="shopGrid"></div>
+ <h3>Skins</h3>
+ <div id="skinShop" class="shopGrid"></div>
+ <div id="codeArea">
+  <h3>🎟️ RESGATAR BÔNUS</h3>
+  <input id="codeInput" maxlength="12" placeholder="Digite um código">
+  <button id="redeemCode">RESGATAR</button>
+  <div id="codeFeedback"></div>
+  <small>Digite um código especial para resgatar uma recompensa.</small>
+ </div>
+ <p id="shopHint">Elimine inimigos para ganhar dinheiro!</p>
+ <button id="shopClose">FECHAR</button>
+</div>
+
+
+<div id="onlinePanel" style="position:fixed;z-index:30;top:12px;right:12px;background:#101b24ee;border:2px solid #00d9ff;padding:12px;width:260px;font:14px Arial;color:white">
+ <b style="color:#00eaff">⚔ X1 ONLINE</b>
+ <input id="serverUrl" placeholder="URL do servidor online" style="width:100%;margin:8px 0;padding:8px">
+ <input id="roomCode" placeholder="Código da sala (ex: GULOSO)" maxlength="12" style="width:100%;padding:8px;text-transform:uppercase">
+ <div style="display:flex;gap:6px;margin-top:8px">
+  <button id="createRoom" style="font-size:13px;padding:8px;flex:1">CRIAR SALA</button>
+  <button id="joinRoom" style="font-size:13px;padding:8px;flex:1">ENTRAR</button>
+ </div>
+ <div id="onlineStatus" style="margin-top:8px;color:#b8eaff">Conecte ao servidor e crie uma sala.</div>
+</div>
+
+<div id="errorPanel" style="display:none;position:fixed;z-index:999;left:12px;right:12px;bottom:12px;padding:12px;background:#651f1f;color:#fff;border:2px solid #ff7777;font:14px Arial;white-space:pre-wrap"></div>
+<script>
+window.addEventListener("error",e=>{
+ const panel=document.getElementById("errorPanel");
+ if(panel){panel.style.display="block";panel.textContent="ERRO NO JOGO: "+(e.message||"erro desconhecido")+" | Linha: "+(e.lineno||"?");}
+});
+window.addEventListener("unhandledrejection",e=>{
+ const panel=document.getElementById("errorPanel");
+ if(panel){panel.style.display="block";panel.textContent="ERRO NO JOGO: "+String(e.reason||"promessa rejeitada");}
+});
+const canvas=document.getElementById("game");
+const ctx=canvas.getContext("2d");
+const minimap=document.getElementById("map");
+const mctx=minimap.getContext("2d");
+
+let W,H;
+function resize(){
+ W=canvas.width=innerWidth;
+ H=canvas.height=innerHeight;
+}
+resize();
+addEventListener("resize",resize);
+
+const MAP_W=1400,MAP_H=1000;
+const PLAYER_R=14;
+
+const weapons=[
+ {name:"PISTOLA",icon:"🔫",price:0,mag:12,reserve:60,damage:2,rate:.25,speed:12,spread:.04,count:1,reload:1.1},
+ {name:"SMG",icon:"🔫",price:180,mag:30,reserve:150,damage:1,rate:.075,speed:12,spread:.12,count:1,reload:1.5},
+ {name:"SHOTGUN",icon:"💥",price:250,mag:6,reserve:36,damage:2,rate:.65,speed:10,spread:.48,count:7,reload:1.8},
+ {name:"RIFLE",icon:"🎯",price:350,mag:25,reserve:125,damage:3,rate:.16,speed:16,spread:.025,count:1,reload:1.6},
+ {name:"SNIPER",icon:"🎯",price:500,mag:5,reserve:30,damage:9,rate:1.1,speed:24,spread:0,count:1,reload:2}
+];
+
+let player={x:0,y:0,hp:100,r:PLAYER_R};
+let enemies=[];
+let bullets=[];
+let enemyBullets=[];
+let pickups=[];
+let particles=[];
+let obstacles=[];
+let keys={};
+let mouse={x:W/2,y:H/2,down:false};
+let ammo=[];
+let reserves=[];
+let selected=0;
+let kills=0;
+let money=0;
+let ownedWeapons=[true,false,false,false,false];
+let shopOpen=false;
+let cashMultiplier=1;
+let multiplierEnds=0;
+let redeemedCodes={67:false,42:false};
+let level=1,xp=0,xpNext=100;
+let missionKills=0,missionTarget=10,missionReward=150;
+let dashCooldown=0,grenadeCooldown=0;
+let grenades=[];
+let eventUntil=0,eventText="";
+const skins=[
+ {name:"Azul padrão",color:"#268cdb",price:0},
+ {name:"Vermelho",color:"#e34242",price:100},
+ {name:"Dourado",color:"#e0ad27",price:220},
+ {name:"Ninja",color:"#24242b",price:300},
+ {name:"Verde tóxico",color:"#65d64b",price:400},
+ {name:"CYBER SAMURAI",color:"#071b2b",price:650,legendary:true}
+];
+let ownedSkins=[true,false,false,false,false,false];
+let selectedSkin=0;
+let wave=1;
+let playing=false;
+let cooldown=0;
+let reload=0;
+let messageTimer=0;
+let spawnTimer=0;
+let boss=null;
+let shake=0;
+
+let onlineSocket=null, onlineRoom=null, onlineActive=false, remotePlayer=null, lastNetSend=0;
+function onlineStatus(t){const e=document.getElementById("onlineStatus");if(e)e.textContent=t;}
+function connectOnline(create){
+ const url=document.getElementById("serverUrl").value.trim();
+ const code=(document.getElementById("roomCode").value.trim()||"GULOSO").toUpperCase();
+ if(!url){onlineStatus("Coloque a URL do servidor primeiro.");return;}
+ if(!window.io){onlineStatus("Não foi possível carregar o sistema online.");return;}
+ if(onlineSocket)onlineSocket.disconnect();
+ onlineStatus("Conectando...");
+ onlineSocket=io(url,{transports:["websocket","polling"]});
+ onlineSocket.on("connect",()=>onlineSocket.emit(create?"create-room":"join-room",{room:code}));
+ onlineSocket.on("room-created",d=>{onlineRoom=d.room;onlineActive=true;remotePlayer=null;startGame();player.x=-180;onlineStatus("Sala "+d.room+" criada! Mande o código ao amigo.");});
+ onlineSocket.on("room-joined",d=>{onlineRoom=d.room;onlineActive=true;remotePlayer=d.opponent||null;startGame();player.x=180;onlineStatus("Você entrou na sala "+d.room+". X1 valendo aura!");});
+ onlineSocket.on("opponent-state",p=>{remotePlayer=p;});
+ onlineSocket.on("opponent-left",()=>{remotePlayer=null;onlineStatus("Seu amigo saiu da sala.");});
+ onlineSocket.on("room-error",d=>onlineStatus(d.message||"Não foi possível entrar."));
+ onlineSocket.on("opponent-shot",d=>{if(!onlineActive)return;});
+ onlineSocket.on("duel-hit",d=>{if(d.target===onlineSocket.id){player.hp=Math.max(0,d.hp);updateHUD();if(player.hp<=0){playing=false;onlineStatus("Você perdeu o X1!");}}});
+ onlineSocket.on("duel-result",d=>onlineStatus(d.winner===onlineSocket.id?"VOCÊ VENCEU O X1!":"Você perdeu o X1!"));
+ onlineSocket.on("disconnect",()=>{onlineActive=false;onlineStatus("Desconectado do servidor.");});
+}
+document.getElementById("createRoom").onclick=()=>connectOnline(true);
+document.getElementById("joinRoom").onclick=()=>connectOnline(false);
+function sendOnlineState(){
+ if(!onlineActive||!onlineSocket?.connected||!playing)return;
+ const now=Date.now();if(now-lastNetSend<50)return;lastNetSend=now;
+ onlineSocket.emit("player-state",{x:player.x,y:player.y,hp:player.hp,angle:Math.atan2(mouse.y-H/2,mouse.x-W/2),skin:selectedSkin});
+}
+
+
+function awardMoney(amount){
+ const gained=Math.round(amount*cashMultiplier);
+ money+=gained;
+ return gained;
+}
+
+function redeemCode(){
+ const input=document.getElementById("codeInput");
+ const feedback=document.getElementById("codeFeedback");
+ const code=input.value.trim();
+ if(code==="67"){
+  if(redeemedCodes[67]){feedback.textContent="Esse código já foi usado nesta sessão.";return;}
+  redeemedCodes[67]=true;
+  money+=6767;
+  feedback.textContent="Bônus especial resgatado!";
+  say("BÔNUS ESPECIAL RESGATADO!");
+ }else if(code==="42"){
+  if(redeemedCodes[42]){feedback.textContent="Esse código já foi usado nesta sessão.";return;}
+  redeemedCodes[42]=true;
+  cashMultiplier=2;
+  multiplierEnds=Date.now()+5*60*1000;
+  feedback.textContent="Bônus especial ativado!";
+  say("DINHEIRO EM DOBRO ATIVADO!");
+ }else{
+  feedback.textContent="Código inválido!";
+  return;
+ }
+ input.value="";
+ refreshShop();
+ updateHUD();
+}
+document.getElementById("redeemCode").addEventListener("click",redeemCode);
+document.getElementById("codeInput").addEventListener("keydown",e=>{if(e.key==="Enter")redeemCode();});
+
+function addXP(amount){
+ xp+=amount;
+ while(xp>=xpNext){
+  xp-=xpNext;
+  level++;
+  xpNext=Math.floor(xpNext*1.25);
+  player.hp=Math.min(100,player.hp+20);
+  awardMoney(75);
+  say("SUBIU DE NÍVEL! +20 VIDA E $75");
+ }
+ updateProgress();
+}
+function updateProgress(){
+ const mult=cashMultiplier===2?` · 💰 2X ${Math.max(0,Math.ceil((multiplierEnds-Date.now())/1000))}s`:"";
+ document.getElementById("progress").innerHTML=`NÍVEL ${level} · XP ${xp}/${xpNext}${mult}<br>MISSÃO: ${missionKills}/${missionTarget} abates<br>SHIFT: DASH · G: GRANADA`;
+}
+function say(t){
+ document.getElementById("message").textContent=t;
+ messageTimer=130;
+}
+
+function collides(x,y,r){
+ for(const o of obstacles){
+  const px=Math.max(o.x-o.w/2,Math.min(x,o.x+o.w/2));
+  const py=Math.max(o.y-o.h/2,Math.min(y,o.y+o.h/2));
+  if((x-px)**2+(y-py)**2<r*r)return true;
+ }
+ return false;
+}
+
+function freePosition(r=20,minDistance=180){
+ for(let i=0;i<500;i++){
+  const x=Math.random()*(MAP_W-100)-MAP_W/2+50;
+  const y=Math.random()*(MAP_H-100)-MAP_H/2+50;
+
+  if(Math.hypot(x-player.x,y-player.y)<minDistance)continue;
+  if(collides(x,y,r))continue;
+  return {x,y};
+ }
+ return {x:300,y:300};
+}
+
+function makeMap(){
+ obstacles=[
+  {x:0,y:-500,w:MAP_W,h:30},
+  {x:0,y:500,w:MAP_W,h:30},
+  {x:-700,y:0,w:30,h:MAP_H},
+  {x:700,y:0,w:30,h:MAP_H}
+ ];
+
+ for(let i=0;i<35;i++){
+  let x,y,w,h,valid=false;
+
+  for(let j=0;j<100;j++){
+   x=Math.random()*1200-600;
+   y=Math.random()*800-400;
+   w=45+Math.random()*70;
+   h=45+Math.random()*70;
+
+   if(Math.hypot(x,y)<125)continue;
+
+   const overlap=obstacles.some(o=>
+    Math.abs(x-o.x)<(w+o.w)/2+20 &&
+    Math.abs(y-o.y)<(h+o.h)/2+20
+   );
+
+   if(!overlap){valid=true;break;}
+  }
+
+  if(valid)obstacles.push({x,y,w,h});
+ }
+}
+
+function startGame(){
+ player={x:0,y:0,hp:100,r:PLAYER_R};
+ enemies=[];
+ bullets=[];
+ enemyBullets=[];
+ pickups=[];
+ particles=[];
+ ammo=weapons.map(w=>w.mag);
+ reserves=weapons.map(w=>w.reserve);
+ selected=0;
+ kills=0;
+ money=0;
+ ownedWeapons=[true,false,false,false,false];
+ shopOpen=false;
+ ownedSkins=[true,false,false,false,false,false];
+ selectedSkin=0;
+ level=1;xp=0;xpNext=100;missionKills=0;
+ dashCooldown=0;grenadeCooldown=0;grenades=[];
+ cashMultiplier=1;multiplierEnds=0;
+ document.getElementById("codeFeedback").textContent="";
+ document.getElementById("shop").style.display="none";
+ wave=1;
+ cooldown=0;
+ reload=0;
+ boss=null;
+ shake=0;
+ spawnTimer=0;
+ makeMap();
+
+ for(let i=0;i<10;i++)spawnPickup();
+
+ playing=true;
+ document.getElementById("menu").style.display="none";
+ document.getElementById("boss").style.display="none";
+
+ spawnWave();
+ updateHUD();
+}
+
+document.getElementById("start").onclick=startGame;
+
+function spawnWave(){
+ const amount=5+wave*2;
+ if(wave>1&&wave%3===0){
+  eventText="EVENTO: CHUVA DE SUPRIMENTOS!";
+  eventUntil=Date.now()+7000;
+  for(let i=0;i<5;i++)spawnPickup();
+ }else if(wave>1&&wave%4===0){
+  eventText="EVENTO: INIMIGOS FURIOSOS!";
+  eventUntil=Date.now()+7000;
+ }
+
+ for(let i=0;i<amount;i++){
+  const p=freePosition();
+
+  let type="zombie";
+
+  const r=Math.random();
+
+  if(wave>=6&&r<.10)type="brute";
+  else if(wave>=2&&r<.25)type="runner";
+  else if(wave>=3&&r<.42)type="tank";
+  else if(wave>=4&&r<.60)type="shooter";
+
+  const stats={
+   brute:{hp:20,speed:.72,r:27,damage:18,color:"#303b8f"},
+   zombie:{hp:3,speed:1.15,r:17,damage:7,color:"#b93642"},
+   runner:{hp:2,speed:2.5,r:13,damage:5,color:"#e59b32"},
+   tank:{hp:13,speed:.55,r:25,damage:14,color:"#7541a0"},
+   shooter:{hp:4,speed:.8,r:17,damage:6,color:"#d7a52c"}
+  }[type];
+
+  enemies.push({
+   x:p.x,y:p.y,type,
+   hp:stats.hp,maxHp:stats.hp,
+   speed:stats.speed*(wave%4===0?1.25:1),r:stats.r,
+   damage:stats.damage,color:stats.color,
+   attack:0,shoot:80+Math.random()*80
+  });
+ }
+
+ if(wave%5===0){
+  const p=freePosition(35,300);
+  boss={
+   x:p.x,y:p.y,hp:80+wave*8,
+   maxHp:80+wave*8,
+   speed:.7+wave*.02,
+   attack:0,shoot:100
+  };
+  document.getElementById("boss").style.display="block";
+  say("CHEFE APARECEU!");
+ }else{
+  say("ONDA "+wave+"!");
+ }
+}
+
+function spawnPickup(){
+ const p=freePosition(15,80);
+ pickups.push({
+  x:p.x,y:p.y,
+  type:Math.random()<.75?"ammo":"health",
+  amount:Math.random()<.75?25:30,
+  pulse:Math.random()*6
+ });
+}
+
+function changeWeapon(n){
+ if(n<0||n>=weapons.length||!ownedWeapons[n])return;
+ selected=n;
+ reload=0;
+ cooldown=0;
+ updateHUD();
+ say(weapons[n].name);
+}
+
+function updateHUD(){
+ document.getElementById("hp").textContent=Math.ceil(player.hp);
+ document.getElementById("ammo").textContent=ammo[selected];
+ document.getElementById("reserve").textContent=reserves[selected];
+ document.getElementById("kills").textContent=kills;
+ document.getElementById("wave").textContent=wave;
+ document.getElementById("money").textContent=money;
+ updateProgress();
+ document.getElementById("weapon").textContent=
+ weapons[selected].icon+" "+weapons[selected].name;
+}
+
+function refreshShop(){
+ document.getElementById("shopMoney").textContent=money;
+ const weaponShop=document.getElementById("weaponShop");
+ weaponShop.innerHTML=weapons.map((w,i)=>{
+  const owned=ownedWeapons[i];
+  const active=selected===i;
+  const label=owned?(active?"EQUIPADA":"EQUIPAR"):"COMPRAR $"+w.price;
+  return `<div class="shopItem"><b>${w.icon} ${w.name}</b><br><small>Dano: ${w.damage} | Carregador: ${w.mag}</small><button data-weapon="${i}">${label}</button></div>`;
+ }).join("");
+ const skinShop=document.getElementById("skinShop");
+ skinShop.innerHTML=skins.map((s,i)=>{
+  const owned=ownedSkins[i];
+  const active=selectedSkin===i;
+  const label=owned?(active?"EM USO":"USAR"):"COMPRAR $"+s.price;
+  return `<div class="shopItem"><b>${s.name}</b><br><small>Visual do personagem</small><button data-skin="${i}">${label}</button></div>`;
+ }).join("");
+ weaponShop.querySelectorAll("[data-weapon]").forEach(btn=>{
+  btn.onclick=()=>{
+   const i=Number(btn.dataset.weapon);
+   if(ownedWeapons[i]){changeWeapon(i);}
+   else if(money>=weapons[i].price){
+    money-=weapons[i].price;
+    ownedWeapons[i]=true;
+    ammo[i]=weapons[i].mag;
+    reserves[i]=weapons[i].reserve;
+    changeWeapon(i);
+    say("ARMA COMPRADA!");
+   }else say("DINHEIRO INSUFICIENTE!");
+   refreshShop();updateHUD();
+  };
+ });
+ skinShop.querySelectorAll("[data-skin]").forEach(btn=>{
+  btn.onclick=()=>{
+   const i=Number(btn.dataset.skin);
+   if(ownedSkins[i])selectedSkin=i;
+   else if(money>=skins[i].price){
+    money-=skins[i].price;
+    ownedSkins[i]=true;
+    selectedSkin=i;
+    say("SKIN COMPRADA!");
+   }else say("DINHEIRO INSUFICIENTE!");
+   refreshShop();updateHUD();
+  };
+ });
+}
+
+function toggleShop(){
+ if(!playing)return;
+ shopOpen=!shopOpen;
+ document.getElementById("shop").style.display=shopOpen?"block":"none";
+ mouse.down=false;
+ if(shopOpen)refreshShop();
+}
+document.getElementById("shopClose").onclick=toggleShop;
+
+document.addEventListener("keydown",e=>{
+ keys[e.code]=true;
+ if(e.code==="KeyB"){toggleShop();return;}
+ if(shopOpen)return;
+ if(e.code==="Digit1")changeWeapon(0);
+ if(e.code==="Digit2")changeWeapon(1);
+ if(e.code==="Digit3")changeWeapon(2);
+ if(e.code==="Digit4")changeWeapon(3);
+ if(e.code==="Digit5")changeWeapon(4);
+ if(e.code==="KeyR")startReload();
+});
+
+document.addEventListener("keyup",e=>keys[e.code]=false);
+
+canvas.addEventListener("mousemove",e=>{
+ mouse.x=e.clientX;
+ mouse.y=e.clientY;
+});
+
+canvas.addEventListener("mousedown",e=>{
+ if(e.button===0)mouse.down=true;
+});
+
+document.addEventListener("mouseup",e=>{
+ if(e.button===0)mouse.down=false;
+});
+
+function startReload(){
+ if(reload>0||ammo[selected]>=weapons[selected].mag||reserves[selected]<=0)return;
+ reload=weapons[selected].reload;
+ mouse.down=false;
+ say("RECARREGANDO...");
+}
+
+function createParticle(x,y,color,count=6){
+ for(let i=0;i<count;i++){
+  const a=Math.random()*Math.PI*2;
+  const speed=1+Math.random()*4;
+  particles.push({
+   x,y,vx:Math.cos(a)*speed,
+   vy:Math.sin(a)*speed,
+   life:15+Math.random()*20,
+   color
+  });
+ }
+}
+
+function shoot(){
+ const w=weapons[selected];
+
+ if(ammo[selected]<=0){
+  startReload();
+  return;
+ }
+
+ if(cooldown>0||reload>0)return;
+
+ ammo[selected]--;
+ cooldown=w.rate;
+
+ const angle=Math.atan2(mouse.y-H/2,mouse.x-W/2);
+ if(onlineActive&&onlineSocket?.connected)onlineSocket.emit("player-shot",{angle,damage:w.damage,range:selected===4?900:650});
+
+ for(let i=0;i<w.count;i++){
+  const a=angle+(Math.random()-.5)*w.spread;
+
+  bullets.push({
+   x:player.x+Math.cos(a)*25,
+   y:player.y+Math.sin(a)*25,
+   vx:Math.cos(a)*w.speed,
+   vy:Math.sin(a)*w.speed,
+   damage:w.damage,
+   life:selected===4?100:60,
+   pierce:selected===4?3:1,
+   hit:[]
+  });
+ }
+
+ createParticle(
+  player.x+Math.cos(angle)*30,
+  player.y+Math.sin(angle)*30,
+  "#ffd45c",3
+ );
+
+ shake=selected===2?5:selected===4?7:2;
+}
+
+function moveEntity(entity,dx,dy,r){
+ if(!collides(entity.x+dx,entity.y,r))entity.x+=dx;
+ if(!collides(entity.x,entity.y+dy,r))entity.y+=dy;
+}
+
+function enemyShoot(e){
+ const a=Math.atan2(player.y-e.y,player.x-e.x);
+ enemyBullets.push({
+  x:e.x,y:e.y,
+  vx:Math.cos(a)*5,
+  vy:Math.sin(a)*5,
+  life:100
+ });
+}
+
+function update(){
+ if(!playing||shopOpen)return;
+ if(cashMultiplier===2&&Date.now()>=multiplierEnds){cashMultiplier=1;multiplierEnds=0;say("BÔNUS 2X ENCERRADO");}
+ if(dashCooldown>0)dashCooldown--;
+ if(grenadeCooldown>0)grenadeCooldown--;
+ if(eventUntil>Date.now())document.getElementById("eventBanner").textContent=eventText;
+ else document.getElementById("eventBanner").textContent="";
+
+ let dx=0,dy=0;
+ if(keys.KeyW)dy--;
+ if(keys.KeyS)dy++;
+ if(keys.KeyA)dx--;
+ if(keys.KeyD)dx++;
+
+ const length=Math.hypot(dx,dy)||1;
+ const moveSpeed=keys.ShiftLeft||keys.ShiftRight?5.2:3.2;
+ moveEntity(player,dx/length*moveSpeed,dy/length*moveSpeed,player.r);
+
+ if(mouse.down)shoot();
+ if((keys.ShiftLeft||keys.ShiftRight)&&dashCooldown===0&&(dx!==0||dy!==0)){
+  moveEntity(player,dx/length*95,dy/length*95,player.r);
+  dashCooldown=180;
+  createParticle(player.x,player.y,"#42eaff",15);
+  say("DASH!");
+ }
+ if(keys.KeyG&&grenadeCooldown===0){
+  const a=Math.atan2(mouse.y-H/2,mouse.x-W/2);
+  grenades.push({x:player.x,y:player.y,vx:Math.cos(a)*8,vy:Math.sin(a)*8,fuse:45});
+  grenadeCooldown=240;
+  keys.KeyG=false;
+  say("GRANADA LANÇADA!");
+ }
+ for(const g of grenades){
+  g.x+=g.vx;g.y+=g.vy;g.vx*=.96;g.vy*=.96;g.fuse--;
+  if(g.fuse<=0){
+   createParticle(g.x,g.y,"#ff9e36",25);
+   for(const e of enemies){if(Math.hypot(e.x-g.x,e.y-g.y)<125){e.hp-=8;if(e.hp<=0&&!e.dead){e.dead=true;kills++;const reward=e.type==="brute"?60:e.type==="tank"?35:e.type==="shooter"?25:e.type==="runner"?18:12;const gained=awardMoney(reward);addXP(10);missionKills++;if(missionKills>=missionTarget){missionKills=0;const bonus=awardMoney(missionReward);say("MISSÃO COMPLETA! +$"+bonus);missionTarget+=5;missionReward+=50;}else say("GRANADA! +$"+gained);}}}
+   if(boss&&Math.hypot(boss.x-g.x,boss.y-g.y)<140)boss.hp-=18;
+   g.fuse=0;
+  }
+ }
+ grenades=grenades.filter(g=>g.fuse>0);
+ enemies=enemies.filter(e=>e.hp>0);
+
+ if(cooldown>0)cooldown-=1/60;
+
+ if(reload>0){
+  reload-=1/60;
+  if(reload<=0){
+   const needed=weapons[selected].mag-ammo[selected];
+   const amount=Math.min(needed,reserves[selected]);
+   ammo[selected]+=amount;
+   reserves[selected]-=amount;
+   reload=0;
+   say("RECARREGADO!");
+  }
+ }
+
+ // Projéteis do jogador
+ for(const b of bullets){
+  const nx=b.x+b.vx;
+  const ny=b.y+b.vy;
+
+  if(collides(nx,ny,3)){
+   b.life=0;
+   continue;
+  }
+
+  b.x=nx;
+  b.y=ny;
+  b.life--;
+
+  for(const e of enemies){
+   if(b.hit.includes(e))continue;
+
+   if(Math.hypot(b.x-e.x,b.y-e.y)<e.r+4){
+    e.hp-=b.damage;
+    b.hit.push(e);
+    createParticle(b.x,b.y,"#ff6868",3);
+
+    b.pierce--;
+
+    if(e.hp<=0&&!e.dead){
+     e.dead=true;
+     kills++;
+     const reward=e.type==="brute"?60:e.type==="tank"?35:e.type==="shooter"?25:e.type==="runner"?18:12;
+     const gained=awardMoney(reward);
+     addXP(e.type==="brute"?35:e.type==="tank"?20:10);
+     missionKills++;
+     if(missionKills>=missionTarget){
+      missionKills=0;
+      const bonus=awardMoney(missionReward);
+      say("MISSÃO COMPLETA! +$"+bonus);
+      missionTarget+=5;
+      missionReward+=50;
+     }else say("+$"+gained+" · +XP");
+     if(Math.random()<.2)spawnPickup();
+    }
+
+    if(b.pierce<=0)b.life=0;
+    break;
+   }
+  }
+
+  if(boss&&b.pierce>0&&Math.hypot(b.x-boss.x,b.y-boss.y)<34){
+   if(!b.hit.includes(boss)){
+    boss.hp-=b.damage;
+    b.hit.push(boss);
+    b.pierce--;
+    if(b.pierce<=0)b.life=0;
+    createParticle(b.x,b.y,"#ff9b40",5);
+   }
+  }
+ }
+
+ bullets=bullets.filter(b=>b.life>0);
+ enemies=enemies.filter(e=>e.hp>0);
+
+ // Inteligência dos inimigos
+ for(const e of enemies){
+  const a=Math.atan2(player.y-e.y,player.x-e.x);
+  const distance=Math.hypot(player.x-e.x,player.y-e.y);
+
+  if(e.type==="shooter"&&distance<330){
+   e.shoot--;
+   if(e.shoot<=0){
+    enemyShoot(e);
+    e.shoot=120;
+   }
+   if(distance>190){
+    moveEntity(e,Math.cos(a)*e.speed,Math.sin(a)*e.speed,e.r);
+   }
+  }else{
+   moveEntity(e,Math.cos(a)*e.speed,Math.sin(a)*e.speed,e.r);
+  }
+
+  e.attack--;
+
+  if(distance<e.r+player.r+2&&e.attack<=0){
+   player.hp-=e.damage;
+   e.attack=45;
+   shake=7;
+  }
+ }
+
+ // Chefe
+ if(boss){
+  const a=Math.atan2(player.y-boss.y,player.x-boss.x);
+  moveEntity(boss,Math.cos(a)*boss.speed,Math.sin(a)*boss.speed,34);
+
+  boss.attack--;
+  boss.shoot--;
+
+  if(Math.hypot(player.x-boss.x,player.y-boss.y)<45&&boss.attack<=0){
+   player.hp-=15;
+   boss.attack=60;
+   shake=10;
+  }
+
+  if(boss.shoot<=0){
+   const angle=Math.atan2(player.y-boss.y,player.x-boss.x);
+   for(let i=-1;i<=1;i++){
+    const a2=angle+i*.2;
+    enemyBullets.push({
+     x:boss.x,y:boss.y,
+     vx:Math.cos(a2)*4,
+     vy:Math.sin(a2)*4,
+     life:120
+    });
+   }
+   boss.shoot=110;
+  }
+
+  document.getElementById("bossfill").style.width=
+   Math.max(0,boss.hp/boss.maxHp*100)+"%";
+
+  if(boss.hp<=0){
+   createParticle(boss.x,boss.y,"#ff9b30",35);
+   boss=null;
+   document.getElementById("boss").style.display="none";
+   kills+=5;
+   const bossCash=awardMoney(200);
+   addXP(100);
+   say("CHEFE: +$"+bossCash+"!");
+   for(let i=0;i<4;i++)spawnPickup();
+   say("CHEFE DERROTADO!");
+  }
+ }
+
+ // Tiros inimigos
+ for(const b of enemyBullets){
+  const nx=b.x+b.vx;
+  const ny=b.y+b.vy;
+
+  if(collides(nx,ny,4)){
+   b.life=0;
+   continue;
+  }
+
+  b.x=nx;b.y=ny;b.life--;
+
+  if(Math.hypot(player.x-b.x,player.y-b.y)<player.r+5){
+   player.hp-=8;
+   b.life=0;
+   shake=5;
+  }
+ }
+
+ enemyBullets=enemyBullets.filter(b=>b.life>0);
+
+ // Coleta de itens
+ for(let i=pickups.length-1;i>=0;i--){
+  const p=pickups[i];
+  p.pulse+=.08;
+
+  if(Math.hypot(player.x-p.x,player.y-p.y)<30){
+   if(p.type==="ammo"){
+    reserves[selected]+=p.amount;
+    say("+"+p.amount+" MUNIÇÕES!");
+   }else{
+    player.hp=Math.min(100,player.hp+p.amount);
+    say("+30 VIDA!");
+   }
+
+   pickups.splice(i,1);
+  }
+ }
+
+ // Novos itens no mapa
+ spawnTimer++;
+ if(spawnTimer>650&&pickups.length<12){
+  spawnPickup();
+  spawnTimer=0;
+ }
+
+ // Partículas
+ for(const p of particles){
+  p.x+=p.vx;p.y+=p.vy;
+  p.vx*=.95;p.vy*=.95;
+  p.life--;
+ }
+ particles=particles.filter(p=>p.life>0);
+
+ // Próxima onda
+ if(enemies.length===0&&!boss){
+  wave++;
+  spawnWave();
+ }
+
+ if(messageTimer>0){
+  messageTimer--;
+  if(messageTimer===0)document.getElementById("message").textContent="";
+ }
+
+ if(player.hp<=0){
+  player.hp=0;
+  playing=false;
+  document.getElementById("menu").style.display="flex";
+  document.querySelector("#menu h1").textContent="GAME OVER";
+  document.querySelector("#menu p").textContent="Abates: "+kills+" | Onda: "+wave;
+  document.getElementById("start").textContent="JOGAR NOVAMENTE";
+ }
+
+ updateHUD();
+}
+
+function draw(){
+ ctx.save();
+
+ if(shake>0){
+  ctx.translate((Math.random()-.5)*shake,(Math.random()-.5)*shake);
+  shake*=.85;
+  if(shake<.3)shake=0;
+ }
+
+ ctx.fillStyle="#303b34";
+ ctx.fillRect(-10,-10,W+20,H+20);
+
+ const cx=W/2,cy=H/2;
+ const sx=x=>x-player.x+cx;
+ const sy=y=>y-player.y+cy;
+
+ // Chão
+ ctx.strokeStyle="#3d4a40";
+ ctx.lineWidth=1;
+
+ for(let x=Math.floor((player.x-W/2)/50)*50;x<player.x+W/2+50;x+=50){
+  ctx.beginPath();ctx.moveTo(sx(x),0);ctx.lineTo(sx(x),H);ctx.stroke();
+ }
+
+ for(let y=Math.floor((player.y-H/2)/50)*50;y<player.y+H/2+50;y+=50){
+  ctx.beginPath();ctx.moveTo(0,sy(y));ctx.lineTo(W,sy(y));ctx.stroke();
+ }
+
+ // Obstáculos
+ for(const o of obstacles){
+  ctx.fillStyle="#171d20";
+  ctx.fillRect(sx(o.x-o.w/2)+5,sy(o.y-o.h/2)+6,o.w,o.h);
+  ctx.fillStyle="#697978";
+  ctx.fillRect(sx(o.x-o.w/2),sy(o.y-o.h/2),o.w,o.h);
+  ctx.strokeStyle="#aab8b7";
+  ctx.strokeRect(sx(o.x-o.w/2),sy(o.y-o.h/2),o.w,o.h);
+ }
+
+ // Itens
+ for(const p of pickups){
+  const x=sx(p.x),y=sy(p.y)+Math.sin(p.pulse)*3;
+
+  ctx.fillStyle="#141414";
+  ctx.fillRect(x-13,y-10,26,25);
+
+  if(p.type==="ammo"){
+   ctx.fillStyle="#d5a43c";
+   ctx.fillRect(x-12,y-12,24,24);
+   ctx.fillStyle="#fff0a0";
+   ctx.font="bold 11px Arial";
+   ctx.textAlign="center";
+   ctx.fillText("AMMO",x,y+4);
+  }else{
+   ctx.fillStyle="#35bd61";
+   ctx.fillRect(x-12,y-12,24,24);
+   ctx.fillStyle="white";
+   ctx.fillRect(x-3,y-9,6,18);
+   ctx.fillRect(x-9,y-3,18,6);
+  }
+ }
+
+ // Balas
+ for(const g of grenades){
+  ctx.fillStyle="#ff9e36";ctx.beginPath();ctx.arc(sx(g.x),sy(g.y),8,0,Math.PI*2);ctx.fill();
+ }
+ for(const b of bullets){
+  ctx.fillStyle="#ffe16a";
+  ctx.beginPath();
+  ctx.arc(sx(b.x),sy(b.y),4,0,Math.PI*2);
+  ctx.fill();
+ }
+
+ for(const b of enemyBullets){
+  ctx.fillStyle="#ff694a";
+  ctx.beginPath();
+  ctx.arc(sx(b.x),sy(b.y),5,0,Math.PI*2);
+  ctx.fill();
+ }
+
+ // Inimigos
+ for(const e of enemies){
+  const x=sx(e.x),y=sy(e.y);
+
+  ctx.fillStyle=e.color;
+  ctx.beginPath();
+  ctx.arc(x,y,e.r,0,Math.PI*2);
+  ctx.fill();
+
+  ctx.fillStyle="white";
+  ctx.fillRect(x-8,y-5,5,5);
+  ctx.fillRect(x+4,y-5,5,5);
+
+  ctx.fillStyle="#111";
+  ctx.fillRect(x-7,y-4,3,3);
+  ctx.fillRect(x+5,y-4,3,3);
+
+  // Barra de vida
+  ctx.fillStyle="#222";
+  ctx.fillRect(x-17,y-e.r-10,34,5);
+  ctx.fillStyle="#44dd58";
+  ctx.fillRect(x-17,y-e.r-10,34*Math.max(0,e.hp/e.maxHp),5);
+ }
+
+ // Chefe
+ if(boss){
+  const x=sx(boss.x),y=sy(boss.y);
+  ctx.fillStyle="#8c42a5";
+  ctx.beginPath();
+  ctx.arc(x,y,34,0,Math.PI*2);
+  ctx.fill();
+  ctx.fillStyle="white";
+  ctx.fillRect(x-13,y-10,8,8);
+  ctx.fillRect(x+5,y-10,8,8);
+ }
+
+ // Jogador e skin equipada
+ ctx.save();
+ ctx.translate(cx,cy);
+ ctx.rotate(Math.atan2(mouse.y-cy,mouse.x-cx));
+
+ if(selectedSkin===5){
+  // CYBER SAMURAI: armadura escura com detalhes neon e visor luminoso
+  ctx.shadowColor="#00eaff";
+  ctx.shadowBlur=15;
+  ctx.fillStyle="#071522";
+  ctx.beginPath();
+  ctx.moveTo(-15,-13);ctx.lineTo(-7,-18);ctx.lineTo(9,-16);
+  ctx.lineTo(16,-8);ctx.lineTo(14,12);ctx.lineTo(4,17);
+  ctx.lineTo(-12,13);ctx.closePath();ctx.fill();
+  ctx.shadowBlur=0;
+
+  // Ombreiras da armadura
+  ctx.fillStyle="#15364a";
+  ctx.beginPath();ctx.moveTo(-12,-12);ctx.lineTo(-20,-9);
+  ctx.lineTo(-17,0);ctx.lineTo(-9,-2);ctx.closePath();ctx.fill();
+  ctx.beginPath();ctx.moveTo(8,-13);ctx.lineTo(17,-10);
+  ctx.lineTo(15,-1);ctx.lineTo(7,-3);ctx.closePath();ctx.fill();
+
+  // Placas do peito
+  ctx.fillStyle="#126078";
+  ctx.fillRect(-8,-9,16,18);
+  ctx.fillStyle="#07111d";
+  ctx.fillRect(-5,-6,10,12);
+  ctx.fillStyle="#00eaff";
+  ctx.fillRect(-2,-5,4,10);
+  ctx.fillRect(-10,10,20,2);
+
+  // Capacete samurai
+  ctx.fillStyle="#101c2c";
+  ctx.beginPath();ctx.moveTo(-10,-12);ctx.lineTo(-8,-21);
+  ctx.lineTo(0,-25);ctx.lineTo(9,-20);ctx.lineTo(12,-11);
+  ctx.lineTo(7,-5);ctx.lineTo(-8,-5);ctx.closePath();ctx.fill();
+  ctx.strokeStyle="#00eaff";ctx.lineWidth=2;ctx.stroke();
+  ctx.fillStyle="#00f5ff";
+  ctx.fillRect(-7,-14,14,3);
+  ctx.fillStyle="#d8fbff";
+  ctx.fillRect(-4,-14,4,2);
+
+  // Pequenas antenas e faixa traseira
+  ctx.fillStyle="#ff3b79";
+  ctx.beginPath();ctx.moveTo(-8,-20);ctx.lineTo(-15,-27);
+  ctx.lineTo(-5,-23);ctx.closePath();ctx.fill();
+  ctx.fillStyle="#00d9ff";
+  ctx.fillRect(-17,5,8,3);
+ }else{
+  ctx.fillStyle="#111";
+  ctx.fillRect(-15,-15,30,30);
+  ctx.fillStyle=skins[selectedSkin].color;
+  ctx.fillRect(-13,-13,26,26);
+ }
+
+ // Armas diferentes visualmente
+ ctx.shadowBlur=0;
+ ctx.fillStyle="#252525";
+ if(selected===2){
+  ctx.fillRect(5,-8,34,16);
+ }else if(selected===4){
+  ctx.fillRect(5,-3,45,6);
+ }else if(selected===1){
+  ctx.fillRect(5,-6,27,12);
+ }else{
+  ctx.fillRect(5,-5,32,10);
+ }
+ ctx.fillStyle=selectedSkin===5?"#00eaff":"#aaa";
+ ctx.fillRect(12,-2,selected===4?30:19,4);
+
+ ctx.restore();
+
+ // Mira
+ ctx.strokeStyle="white";
+ ctx.lineWidth=2;
+ ctx.beginPath();
+ ctx.arc(mouse.x,mouse.y,9,0,Math.PI*2);
+ ctx.stroke();
+
+
+ if(onlineActive&&remotePlayer){
+  const rx=sx(remotePlayer.x),ry=sy(remotePlayer.y);
+  ctx.save();ctx.translate(rx,ry);ctx.rotate(remotePlayer.angle||0);
+  ctx.fillStyle="#ff3d75";ctx.beginPath();ctx.arc(0,0,PLAYER_R,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle="#fff";ctx.fillRect(3,-4,15,8);
+  ctx.restore();
+  ctx.fillStyle="#fff";ctx.font="bold 12px Arial";ctx.textAlign="center";
+  ctx.fillText("ADVERSÁRIO",rx,ry-25);
+  ctx.fillStyle="#222";ctx.fillRect(rx-20,ry-20,40,5);
+  ctx.fillStyle="#ff426b";ctx.fillRect(rx-20,ry-20,40*Math.max(0,(remotePlayer.hp||0)/100),5);
+ }
+ ctx.restore();
+
+ // Partículas
+ for(const p of particles){
+  ctx.globalAlpha=Math.max(0,p.life/25);
+  ctx.fillStyle=p.color;
+  ctx.fillRect(sx(p.x),sy(p.y),4,4);
+ }
+ ctx.globalAlpha=1;
+
+ // Minimap
+ mctx.fillStyle="#17231c";
+ mctx.fillRect(0,0,150,110);
+
+ const mx=x=>75+(x-player.x)/MAP_W*150;
+ const my=y=>55+(y-player.y)/MAP_H*110;
+
+ mctx.fillStyle="#77837b";
+ for(const o of obstacles){
+  mctx.fillRect(mx(o.x-o.w/2),my(o.y-o.h/2),
+   Math.max(2,o.w/MAP_W*150),
+   Math.max(2,o.h/MAP_H*110));
+ }
+
+ mctx.fillStyle="#d9b24b";
+ for(const p of pickups){
+  mctx.fillRect(mx(p.x)-2,my(p.y)-2,4,4);
+ }
+
+ mctx.fillStyle="#e33";
+ for(const e of enemies){
+  mctx.fillRect(mx(e.x)-2,my(e.y)-2,5,5);
+ }
+
+ if(boss){
+  mctx.fillStyle="#bd4cff";
+  mctx.fillRect(mx(boss.x)-4,my(boss.y)-4,8,8);
+ }
+
+ mctx.fillStyle="#36aaff";
+ mctx.beginPath();
+ mctx.arc(75,55,4,0,Math.PI*2);
+ mctx.fill();
+
+ // Hotbar
+ const bar=document.getElementById("hotbar");
+ if(!bar){
+  const el=document.createElement("div");
+  el.id="hotbar";
+  document.body.appendChild(el);
+ }
+ const hotbar=document.getElementById("hotbar");
+ hotbar.innerHTML=weapons.map((w,i)=>`
+ <div class="slot ${selected===i?"selected":""}" style="opacity:${ownedWeapons[i]?1:.35}">
+ ${ownedWeapons[i]?w.icon:"🔒"}<small>${i+1}</small>
+ </div>`).join("");
+}
+
+function loop(){
+ sendOnlineState();
+ update();
+ draw();
+ requestAnimationFrame(loop);
+}
+
+loop();
+</script>
+</body>
+</html>
